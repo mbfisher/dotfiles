@@ -11,7 +11,9 @@ fetch-default = '''
   fi
   def="$(wt config state default-branch get)"
   primary="$(git worktree list --porcelain | head -n1 | cut -d' ' -f2-)"
-  git -C "$primary" pull --ff-only origin "$def" || {
+  # Serialise: parallel creates (e.g. several isolated agents) otherwise race on FETCH_HEAD.
+  lockf -k -t 300 "$(git -C "$primary" rev-parse --absolute-git-dir)/wt-fetch-default.lock" \
+    git -C "$primary" pull --ff-only origin "$def" || {
     echo "pre-switch: refusing to create a worktree from a stale '$def' — could not fast-forward $primary to origin/$def (offline, or local '$def' has diverged). Resolve that, then retry." >&2
     exit 1
   }
