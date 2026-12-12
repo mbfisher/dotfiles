@@ -108,6 +108,11 @@ fi
 # --- Context usage ------------------------------------------------------------
 CONTEXT_PCT=$(echo "$input" | jq -r '.context_window.used_percentage // 0 | floor')
 CONTEXT_WINDOW_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // 200000')
+# Auto-compact fires at 400K even on 1M-window models, and that's the limit that
+# matters. The payload has no field for it (it reports the model's 1M window and a
+# percentage of that), so cap the window here and recompute the percentage below.
+AUTO_COMPACT_WINDOW=${CLAUDE_STATUSLINE_COMPACT_WINDOW:-400000}
+[ "$CONTEXT_WINDOW_SIZE" -gt "$AUTO_COMPACT_WINDOW" ] && CONTEXT_WINDOW_SIZE=$AUTO_COMPACT_WINDOW
 # Count tokens directly from the last request's usage, as /context does. Deriving
 # them from the rounded percentage loses precision and goes wrong whenever the
 # percentage and window size disagree. Fall back to the derived figure only
@@ -115,7 +120,11 @@ CONTEXT_WINDOW_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size
 CURRENT_TOKENS=$(echo "$input" | jq -r '.context_window.current_usage
   | if . == null then empty
     else (.input_tokens + .cache_creation_input_tokens + .cache_read_input_tokens) end')
-[ -z "$CURRENT_TOKENS" ] && CURRENT_TOKENS=$(echo "$CONTEXT_PCT * $CONTEXT_WINDOW_SIZE / 100" | bc)
+if [ -n "$CURRENT_TOKENS" ]; then
+  CONTEXT_PCT=$(( CURRENT_TOKENS * 100 / CONTEXT_WINDOW_SIZE ))
+else
+  CURRENT_TOKENS=$(echo "$CONTEXT_PCT * $CONTEXT_WINDOW_SIZE / 100" | bc)
+fi
 
 format_number() {
   local num=$1 val
