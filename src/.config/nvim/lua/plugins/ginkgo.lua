@@ -195,10 +195,11 @@ local function wrap_ginkgo_adapter()
   return ginkgo
 end
 
--- Ginkgo packages have a suite_test.go bootstrap file.
+-- Ginkgo packages have a bootstrap file: suite_test.go in server/, <pkg>_suite_test.go
+-- elsewhere (e.g. secrets-proxy).
 local function is_ginkgo_dir(file_path)
   local dir = vim.fn.fnamemodify(file_path, ":h")
-  return vim.fn.filereadable(dir .. "/suite_test.go") == 1
+  return #vim.fn.glob(dir .. "/*suite_test.go", false, true) > 0
 end
 
 -- Warn once if the Go treesitter parser is missing or broken, since neotest-ginkgo
