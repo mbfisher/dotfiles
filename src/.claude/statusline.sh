@@ -108,7 +108,14 @@ fi
 # --- Context usage ------------------------------------------------------------
 CONTEXT_PCT=$(echo "$input" | jq -r '.context_window.used_percentage // 0 | floor')
 CONTEXT_WINDOW_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // 200000')
-CURRENT_TOKENS=$(echo "$CONTEXT_PCT * $CONTEXT_WINDOW_SIZE / 100" | bc)
+# Count tokens directly from the last request's usage, as /context does. Deriving
+# them from the rounded percentage loses precision and goes wrong whenever the
+# percentage and window size disagree. Fall back to the derived figure only
+# before the first response, when current_usage is null.
+CURRENT_TOKENS=$(echo "$input" | jq -r '.context_window.current_usage
+  | if . == null then empty
+    else (.input_tokens + .cache_creation_input_tokens + .cache_read_input_tokens) end')
+[ -z "$CURRENT_TOKENS" ] && CURRENT_TOKENS=$(echo "$CONTEXT_PCT * $CONTEXT_WINDOW_SIZE / 100" | bc)
 
 format_number() {
   local num=$1 val
