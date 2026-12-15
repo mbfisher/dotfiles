@@ -308,10 +308,34 @@ _tmux_enter() {
 # zellij action so mise/direnv restore the original env (otherwise hangs)
 ws() {
   local main="$PWD"
-  # Try switching to existing worktree; if it doesn't exist, create one.
 
-  # If the branch exists on the remote, fetch it and use it as the base
-  # so the local branch tracks the remote (e.g. for existing PRs).
+  # Open an existing worktree directly, bypassing wt. Agents create worktrees and
+  # then sometimes switch them to another branch, which makes wt refuse the switch
+  # (path occupied) and the create (branch exists). Prefer the worktree that has
+  # the branch checked out; else the one at wt's expected path (<repo>.<slug>).
+  local existing
+  existing="$(git worktree list --porcelain | awk -v ref="refs/heads/$1" '
+    /^worktree / { path = substr($0, 10) }
+    $0 == "branch " ref { print path; exit }')"
+  if [[ -z "$existing" ]] && git show-ref --verify --quiet "refs/heads/$1"; then
+    local suffix=".${1//\//-}"
+    existing="$(git worktree list --porcelain | awk -v sfx="$suffix" '
+      /^worktree / { p = substr($0, 10); if (substr(p, length(p) - length(sfx) + 1) == sfx) { print p; exit } }')"
+    if [[ -n "$existing" ]]; then
+      echo "ws: '$1' isn't checked out anywhere; opening $existing (on $(git -C "$existing" branch --show-current))" >&2
+    else
+      echo "ws: branch '$1' exists but has no worktree — run 'wt switch $1'" >&2
+      return 1
+    fi
+  fi
+  if [[ -n "$existing" ]]; then
+    _zellij_session_guard
+    zellij action new-tab --layout repo --cwd "$existing"
+    return
+  fi
+
+  # No worktree yet: create one. If the branch exists on the remote, fetch it
+  # and use it as the base so the local branch tracks the remote (e.g. for existing PRs).
   if ! wt switch $1 2>/dev/null; then
     if git ls-remote --heads origin "$1" | grep -q "$1"; then
       git fetch origin "$1"
