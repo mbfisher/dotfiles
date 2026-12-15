@@ -322,7 +322,15 @@ ws() {
     existing="$(git worktree list --porcelain | awk -v sfx="$suffix" '
       /^worktree / { p = substr($0, 10); if (substr(p, length(p) - length(sfx) + 1) == sfx) { print p; exit } }')"
     if [[ -n "$existing" ]]; then
-      echo "ws: '$1' isn't checked out anywhere; opening $existing (on $(git -C "$existing" branch --show-current))" >&2
+      # Agents stack branches in one worktree and leave it on the top branch. Switch it
+      # back to the requested branch when clean; if dirty, open it as-is rather than risk work.
+      local current="$(git -C "$existing" branch --show-current)"
+      if [[ -z "$(git -C "$existing" status --porcelain)" ]]; then
+        echo "ws: switching $existing from $current to $1" >&2
+        git -C "$existing" switch -q "$1" || return 1
+      else
+        echo "ws: $existing has uncommitted changes on $current; opening without switching to $1" >&2
+      fi
     else
       echo "ws: branch '$1' exists but has no worktree — run 'wt switch $1'" >&2
       return 1
