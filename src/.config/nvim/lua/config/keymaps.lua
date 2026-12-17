@@ -50,6 +50,10 @@ vim.keymap.set("n", "<leader>fY", function()
   vim.notify(p)
 end, { desc = "Yank absolute path" })
 
+-- Double Esc leaves terminal mode in any terminal buffer, including plain :term. LazyVim only sets this
+-- inside its own Snacks terminals. A single Esc still reaches the program after timeoutlen.
+vim.keymap.set("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
+
 -- Toggle a persistent shell terminal in a left split. Overrides LazyVim's <C-/> (and <C-_>, what
 -- some terminals send for it), which opens a bottom horizontal split — never wanted here. LazyVim's
 -- floating terminals are untouched on <leader>ft / <leader>fT.
